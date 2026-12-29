@@ -147,54 +147,66 @@
     var subFont = (S.s(28)) + 'px system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
     text(ctx, game.dateKey || '', cx, S.y(154), { font: subFont, align: 'center', color: o.muted });
 
-    // 2) The bloom — 8x8 grid, LARGE, centered.
-    var bloomN = (game.bloom && game.bloom.length) ? game.bloom.length : 8;
-    var bloomBox = S.s(340);                 // total bloom pixel size
-    var bx = cx - bloomBox / 2;
-    var by = S.y(190);
-    // panel behind the bloom
-    var panelPad = S.s(18);
+    // 2) The daily scene with the target box highlighted + the answer grid.
+    // v2: instead of the old 8x8 bloom, show the scene (bigger image) with the box
+    // outlined, and the target (box contents) as the answer grid below it.
+    var scene = game.scene;
+    var sceneN = scene ? scene.N : 16;
+    var sceneBox = S.s(300);
+    var sx = cx - sceneBox / 2;
+    var sy = S.y(186);
+    var panelPad = S.s(14);
     ctx.fillStyle = o.panel;
-    roundRect(ctx, bx - panelPad, by - panelPad, bloomBox + panelPad * 2, bloomBox + panelPad * 2, S.s(22));
+    roundRect(ctx, sx - panelPad, sy - panelPad, sceneBox + panelPad * 2, sceneBox + panelPad * 2, S.s(20));
     ctx.fill();
-    var cell = bloomBox / bloomN;
-    for (var gy = 0; gy < bloomN; gy++) {
-      var rowArr = game.bloom ? game.bloom[gy] : null;
-      for (var gx = 0; gx < bloomN; gx++) {
-        var cellObj = rowArr ? rowArr[gx] : null;
-        ctx.fillStyle = (cellObj && cellObj.hex) ? cellObj.hex : o.slotEmpty;
-        // small gap between cells for a tile look (scale-safe)
-        var gap = Math.max(1, S.s(2));
-        ctx.fillRect(bx + gx * cell + gap / 2, by + gy * cell + gap / 2, cell - gap, cell - gap);
+    if (scene) {
+      var scell = sceneBox / sceneN;
+      var bx = scene.box.x, by = scene.box.y, bn = scene.box.n;
+      for (var sgy = 0; sgy < sceneN; sgy++) {
+        for (var sgx = 0; sgx < sceneN; sgx++) {
+          ctx.fillStyle = hexFor(scene.grid[sgy][sgx]);
+          var gap = Math.max(1, S.s(1.5));
+          ctx.fillRect(sx + sgx * scell + gap / 2, sy + sgy * scell + gap / 2, scell - gap, scell - gap);
+          // highlight the target box
+          if (sgx >= bx && sgx < bx + bn && sgy >= by && sgy < by + bn) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(2, S.s(3));
+            ctx.strokeRect(sx + bx * scell, sy + by * scell, bn * scell, bn * scell);
+          }
+        }
       }
     }
 
-    // 3) Guess rows: 4 colored squares + "●exact ◐misplaced" feedback, Wordle-style.
-    // SPOILER-SAFE (review #2): when solved, the LAST guess IS the day's code, so we
-    // never draw its colors. We show the wrong guesses (the deduction journey) and let
-    // the score stamp convey the result. Failed days have no winning row, so all show.
-    // Layout budget on the 1080 grid: rows occupy y 580..964 (8 rows * 48).
+    // 3) Guess rows: each guess is a boxN x boxN drawing (4x4 = 16 cells). Render each
+    // as a mini-grid + "●exact ◐misplaced" feedback, Wordle-style.
+    // SPOILER-SAFE: when solved, the LAST guess IS the day's answer, so we never draw
+    // its colors. We show the wrong guesses and let the score stamp convey the result.
     var guesses = (game.guesses && game.guesses.length) ? game.guesses : [];
-    var rowsTop = S.y(580);
-    var rowH = S.s(48);
-    var sq = S.s(34);                        // swatch size
-    var sqGap = S.s(7);
+    var boxN = (global.DB.scene && global.DB.scene.BOX_N) ? global.DB.scene.BOX_N : 4;
+    var rowsTop = S.y(560);
+    var rowH = S.s(64);
+    var miniCell = S.s(13);                   // each mini-grid cell
+    var miniGap = S.s(2);
+    var miniW = boxN * miniCell + (boxN - 1) * miniGap;
     for (var gi = 0; gi < guesses.length; gi++) {
-      if (solved && gi === guesses.length - 1) continue; // omit the winning row (the code)
+      if (solved && gi === guesses.length - 1) continue; // omit the winning row (the answer)
       var rec = guesses[gi];
       var ry = rowsTop + gi * rowH;
-      // 4 swatches, centered block: total width = 4*sq + 3*sqGap + feedback text
-      var fbFont = 'bold ' + S.s(30) + 'px system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+      var fbFont = 'bold ' + S.s(26) + 'px system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
       var fb = '●' + (rec.exact != null ? rec.exact : 0) + '  ◐' + (rec.misplaced != null ? rec.misplaced : 0);
       var fbW = textWidth(ctx, fb, fbFont);
-      var blockW = 4 * sq + 3 * sqGap + S.s(26) + fbW;
+      var blockW = miniW + S.s(20) + fbW;
       var startX = cx - blockW / 2;
-      for (var pi = 0; pi < 4; pi++) {
-        ctx.fillStyle = hexFor(rec.guess ? rec.guess[pi] : null);
-        roundRect(ctx, startX + pi * (sq + sqGap), ry, sq, sq, S.s(7));
-        ctx.fill();
+      // mini-grid of the guess
+      for (var gy = 0; gy < boxN; gy++) {
+        for (var gx = 0; gx < boxN; gx++) {
+          var idx = gy * boxN + gx;
+          ctx.fillStyle = hexFor(rec.guess ? rec.guess[idx] : null);
+          roundRect(ctx, startX + gx * (miniCell + miniGap), ry + gy * (miniCell + miniGap), miniCell, miniCell, S.s(3));
+          ctx.fill();
+        }
       }
-      text(ctx, fb, startX + 4 * sq + 3 * sqGap + S.s(26), ry + sq / 2 + S.s(11), {
+      text(ctx, fb, startX + miniW + S.s(20), ry + miniW / 2 + S.s(9), {
         font: fbFont, color: o.fg
       });
     }

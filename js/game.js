@@ -1,11 +1,16 @@
-// game.js — Mastermind deduction engine. Pure logic, no DOM. Testable in node.
+// game.js — Daily Bloom engine, v2 (Mitch's redesign).
+// OLD: guess a hidden 4-color sequence (Mastermind) — goal was NOT obvious.
+// NEW: show a bigger daily image, hide a random box in it, the player DRAWS what's
+//      in that box. The goal is self-evident — you SEE the image and the box.
+//      Feedback (● exact / ◐ misplaced) compares the drawing to the box contents.
+// Deterministic from the date seed. Pure logic, no DOM. Testable in node.
 (function (global) {
   'use strict';
 
-  // Evaluate a guess against the code. Classic Mastermind feedback with correct
-  // duplicate handling: exact = right color right slot; misplaced = right color
-  // wrong slot, counted from the REMAINING (non-exact) positions only.
-  // Returns { exact:int, misplaced:int }.
+  var SC = global.DB.scene;
+
+  // Mastermind feedback on a flat color-id array: exact = right color right slot;
+  // misplaced = right color wrong slot, counted from REMAINING (non-exact) positions.
   function evaluate(guess, code) {
     var n = code.length;
     var exact = 0;
@@ -27,23 +32,25 @@
     return { exact: exact, misplaced: misplaced };
   }
 
-  // Is the guess a full solve?
   function isSolved(guess, code) {
     if (guess.length !== code.length) return false;
     for (var i = 0; i < code.length; i++) if (guess[i] !== code[i]) return false;
     return true;
   }
 
-  // A single day's game state. Created fresh per load from the date seed.
+  // A single day's game. Built from the date-seeded scene.
   function DayGame(dateKey) {
-    var rng = global.DB.prng.rngForDate(dateKey);
     this.dateKey = dateKey;
     this.dayNumber = global.DB.prng.dayNumber(dateKey);
-    this.code = global.DB.palette.generateCode(rng);
-    this.bloom = global.DB.palette.generateBloom(this.code, rng);
-    this.maxTries = global.DB.palette.MAX_TRIES;
-    this.perfectMax = global.DB.palette.PERFECT_MAX;
-    this.guesses = [];      // [{guess:[..], exact, misplaced, ts}]
+    // The daily scene: bigger image + hidden box + the target (box contents).
+    this.scene = SC.buildScene(dateKey);
+    // The answer the player reproduces: the box contents, flattened to a 1D code.
+    this.code = SC.targetToCode(this.scene.target);
+    this.boxN = SC.BOX_N;                 // the drawing grid is boxN x boxN
+    this.codeLen = this.code.length;      // boxN * boxN
+    this.maxTries = 6;
+    this.perfectMax = 2;                  // solved in <= this many = PERFECT
+    this.guesses = [];                    // [{guess:[..], exact, misplaced, ts}]
     this.solved = false;
     this.failed = false;
     this.startedAt = Date.now();
@@ -51,13 +58,13 @@
 
   DayGame.prototype.submit = function (guess) {
     if (this.solved || this.failed) return { ok: false, reason: 'over' };
-    if (!guess || guess.length !== this.code.length) return { ok: false, reason: 'bad' };
+    if (!guess || guess.length !== this.codeLen) return { ok: false, reason: 'bad' };
     var fb = evaluate(guess, this.code);
     var rec = { guess: guess.slice(), exact: fb.exact, misplaced: fb.misplaced, ts: Date.now() };
     this.guesses.push(rec);
     if (isSolved(guess, this.code)) {
       this.solved = true;
-      rec.perfect = rec.guess.length && this.guesses.length <= this.perfectMax;
+      rec.perfect = this.guesses.length <= this.perfectMax;
     } else if (this.guesses.length >= this.maxTries) {
       this.failed = true;
     }
@@ -68,8 +75,10 @@
   DayGame.prototype.isPerfect = function () {
     return this.solved && this.guesses.length <= this.perfectMax;
   };
-  // Score = tries used (lower better). null if not solved.
   DayGame.prototype.score = function () { return this.solved ? this.guesses.length : null; };
+
+  // The target as a 2D grid (for rendering the "answer" reveal).
+  DayGame.prototype.targetGrid = function () { return this.scene.target; };
 
   global.DB = global.DB || {};
   global.DB.game = { evaluate: evaluate, isSolved: isSolved, DayGame: DayGame };

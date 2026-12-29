@@ -3,7 +3,7 @@
 (function (global) {
   'use strict';
 
-  // A replay is just the ordered guess records + the final bloom + meta.
+  // A replay is just the ordered guess records + the final answer + meta.
   // We already keep game.guesses; replay reads from a finished DayGame.
   function fromGame(game, meta) {
     return {
@@ -13,7 +13,7 @@
         return { guess: g.guess.slice(), exact: g.exact, misplaced: g.misplaced, perfect: !!g.perfect };
       }),
       solved: game.solved,
-      bloom: game.bloom,
+      target: game.targetGrid(),
       meta: meta || {}
     };
   }
@@ -55,7 +55,7 @@
       if (stopped) return;
       var wrap = el('div', 'replay-bloom');
       var grid = el('div', 'bloom-grid bloom-reveal');
-      renderBloom(grid, replay.bloom);
+      renderTarget(grid, replay.target);
       wrap.appendChild(grid);
       var stamp = el('div', 'replay-stamp');
       if (replay.solved) {
@@ -92,6 +92,21 @@
     }
   }
 
+  // Render the target (2D grid of palette color IDs) as the answer reveal.
+  function renderTarget(gridEl, target) {
+    gridEl.innerHTML = '';
+    var N = target.length;
+    gridEl.style.gridTemplateColumns = 'repeat(' + N + ', 1fr)';
+    for (var y = 0; y < N; y++) {
+      for (var x = 0; x < N; x++) {
+        var c = el('div', 'bloom-cell');
+        c.style.background = global.DB.palette.PALETTE[target[y][x]].hex;
+        c.classList.add('on');
+        gridEl.appendChild(c);
+      }
+    }
+  }
+
   function el(tag, cls) {
     var e = global.document.createElement(tag);
     if (cls) e.className = cls;
@@ -99,5 +114,5 @@
   }
 
   global.DB = global.DB || {};
-  global.DB.replay = { fromGame: fromGame, play: play, renderBloom: renderBloom };
+  global.DB.replay = { fromGame: fromGame, play: play, renderBloom: renderBloom, renderTarget: renderTarget };
 })(typeof window !== 'undefined' ? window : globalThis);

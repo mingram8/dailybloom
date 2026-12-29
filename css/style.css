@@ -76,6 +76,29 @@ h1 { font-size: 26px; margin: 10px 0 4px; }
 .play-goal { text-align: center; margin: 4px 0 8px; font-size: 14px; line-height: 1.4; }
 .play-goal strong { display: block; color: var(--ink); margin-bottom: 2px; }
 .play-goal .muted { font-size: 13px; }
+
+/* the daily scene (bigger image with the hidden box) */
+.scene-wrap { display: flex; justify-content: center; margin: 6px 0 10px; }
+.scene {
+  display: grid; gap: 1px; width: 224px; height: 224px;
+  border: 2px solid var(--line); border-radius: 10px; overflow: hidden;
+  background: #0a0b14;
+}
+.scene .sc { border-radius: 1px; }
+.scene .sc.box { outline: 2px solid #fff; outline-offset: -2px; z-index: 2; box-shadow: 0 0 0 2px rgba(255,255,255,.6); }
+
+/* the player's drawing grid (boxN x boxN) */
+.draw-grid {
+  display: grid; gap: 3px; width: 176px; height: 176px; margin: 8px auto;
+  border: 2px solid var(--accent); border-radius: 10px; padding: 4px; background: var(--card);
+}
+.draw-grid .dc {
+  border-radius: 4px; background: #20233a; border: 1px solid #343a58; cursor: pointer;
+  transition: background .12s, transform .08s;
+}
+.draw-grid .dc.filled { border-color: rgba(255,255,255,.3); }
+.draw-grid .dc:active { transform: scale(.92); }
+
 .board { display: flex; flex-direction: column; gap: 5px; align-items: center; margin: 2px 0 6px; }
 .row { display: flex; align-items: center; gap: 8px; }
 .cell {

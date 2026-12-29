@@ -1,21 +1,26 @@
 // share.js — build the Wordle-style share grid + copy/native share. Spoiler-free.
+// v2: guesses are now boxN x boxN drawings (flat color-id arrays). The share grid
+// shows each attempt as a row of emoji squares + feedback counts.
 (function (global) {
   'use strict';
-
   var P = null;
   function pal() { return P || (P = global.DB.palette.PALETTE); }
 
-  // One guess row -> "🟥🟨🟦🟪  ●2 ◐1" (emoji squares + feedback counts).
+  // One guess row -> emoji squares + feedback counts. For a 4x4 drawing that's 16
+  // squares; we show them in rows of 4 so the share text stays readable.
   function guessLine(rec) {
-    var squares = rec.guess.map(function (id) { return pal()[id].emoji; }).join('');
-    return squares + '  ●' + rec.exact + ' ◐' + rec.misplaced;
+    var squares = rec.guess.map(function (id) { return pal()[id].emoji; });
+    var n = global.DB.scene ? global.DB.scene.BOX_N : 4;
+    var rows = [];
+    for (var i = 0; i < squares.length; i += n) {
+      rows.push(squares.slice(i, i + n).join(''));
+    }
+    return rows.join('') + '  ●' + rec.exact + ' ◐' + rec.misplaced;
   }
 
   // Full share text. `result` = { solved, tries, perfect, dayNumber, streak, url }.
-  // SPOILER-SAFE: the winning guess's colors ARE the day's code, so we never print
-  // them. We show the wrong guesses (colors + feedback — that's the deduction journey,
-  // not the answer) plus the result line. This keeps the viral hook (tries/perfect/
-  // streak) without handing late players the solution.
+  // SPOILER-SAFE: the winning guess IS the day's answer, so we never print it. We show
+  // the wrong guesses (the deduction journey) plus the result line.
   function buildShareText(game, result, url) {
     var lines = [];
     lines.push('Daily Bloom #' + game.dayNumber);
