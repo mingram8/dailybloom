@@ -320,6 +320,28 @@
     show('home');
   }
 
+  // ---- first-time tutorial ----
+  var TUTORIAL_KEY = 'db-tutorial-seen';
+  function tutorialSeen() {
+    try { return global.localStorage.getItem(TUTORIAL_KEY) === '1'; } catch (e) { return false; }
+  }
+  function markTutorialSeen() {
+    try { global.localStorage.setItem(TUTORIAL_KEY, '1'); } catch (e) { /* private mode */ }
+  }
+  function showTutorial(after) {
+    var ov = $('#tutorial-overlay');
+    if (!ov) { if (after) after(); return; }
+    ov.style.display = 'flex';
+    var ok = $('#btn-tutorial-ok');
+    var handler = function () {
+      ok.removeEventListener('click', handler);
+      ov.style.display = 'none';
+      markTutorialSeen();
+      if (after) after();
+    };
+    ok.addEventListener('click', handler);
+  }
+
   // ---- static wiring ----
   function wireStatic() {
     $('#btn-play').addEventListener('click', function () {
@@ -327,6 +349,9 @@
         // Show the reconstructed result, never a dead board (review #4).
         renderResult(S.getToday(state.dateKey) || summaryFromGame(), true);
         show('result');
+      } else if (!tutorialSeen()) {
+        // First time: teach the mechanic before dropping them into a bare grid.
+        showTutorial(function () { startPlay(); });
       } else {
         startPlay();
       }
