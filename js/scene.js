@@ -1,6 +1,5 @@
-// scene.js — the daily "bloom scene": a bigger pixel image with a hidden target box.
-// Mitch's redesign: show a bigger image, hide a random box in it, the player draws
-// what's in that box. The goal is self-evident — you SEE the image and the box.
+// scene.js — the daily "bloom mirror" scene: a 16x16 mirror-symmetric pixel bloom
+// with a blank 4x4 box on one side and its visible mirror twin on the other.
 // Deterministic from the date seed. No deps, works from file://.
 (function (global) {
   'use strict';
@@ -8,11 +7,10 @@
   var SCENE_N = 16;      // the big image is SCENE_N x SCENE_N cells
   var BOX_N = 4;         // the hidden target box is BOX_N x BOX_N cells
   var COLORS = 6;        // palette size (matches palette.js)
+  var BOX_XS = [0, 1, 2,3, 4, 10, 11, 12]; // off-axis positions; twin.x = 12 - box.x
 
-  // Build the daily scene: a deterministic pixel image + a random box position.
-  // The scene is a colorful abstract "bloom" — radial petals + noise, mirror-symmetric
-  // so it reads as deliberate art, not random static. The box is a random BOX_N x BOX_N
-  // region; its contents are the target the player must reproduce.
+  // Build the daily scene: a deterministic mirror-symmetric pixel image + an off-axis
+  // blank box. The twin (horizontal mirror of the box) stays visible and is the hint.
   function buildScene(dateKey) {
     var rng = global.DB.prng.rngForDate(dateKey);
     var N = SCENE_N;
@@ -31,11 +29,12 @@
     var TAU = Math.PI * 2;
 
     // --- fill the scene grid with color ids (0..5) ---
-    // Concentric color bands by radius, so mirrored cells share a color -> symmetric art.
+    // Build the left half (columns 0..7) then mirror it across the vertical axis
+    // between columns 7 and 8, so every non-box cell is mirror-symmetric.
     var grid = [];
     for (var y = 0; y < N; y++) {
-      var row = [];
-      for (var x = 0; x < N; x++) {
+      var row = new Array(N);
+      for (var x = 0; x < 8; x++) {
         var dx = x - cx, dy = y - cy;
         var r = Math.sqrt(dx * dx + dy * dy);
         var th = Math.atan2(dy, dx);
@@ -54,17 +53,18 @@
         } else {
           id = colorOrder[5];                                // background ring
         }
-        row.push(id);
+        row[x] = id;
+        row[N - 1 - x] = id;                                 // mirror twin cell
       }
       grid.push(row);
     }
 
-    // --- pick the hidden box position (deterministic, fully inside the scene) ---
-    var maxStart = N - BOX_N;
-    var bx = global.DB.prng.randInt(rng, maxStart + 1);
-    var by = global.DB.prng.randInt(rng, maxStart + 1);
+    // --- pick the hidden box position (off-axis, fully inside the scene) ---
+    var bx = BOX_XS[global.DB.prng.randInt(rng, BOX_XS.length)];
+    var by = global.DB.prng.randInt(rng, N - BOX_N + 1);     // 0..12
+    var twin = { x: 12 - bx, y: by, n: BOX_N };
 
-    // --- extract the target: the BOX_N x BOX_N contents of the scene at (bx,by) ---
+    // --- extract the target BEFORE blanking the box ---
     var target = [];
     for (var ty = 0; ty < BOX_N; ty++) {
       var trow = [];
@@ -74,10 +74,18 @@
       target.push(trow);
     }
 
+    // --- blank the box cells; twin cells remain visible palette ids ---
+    for (var by2 = 0; by2 < BOX_N; by2++) {
+      for (var bx2 = 0; bx2 < BOX_N; bx2++) {
+        grid[by + by2][bx + bx2] = null;
+      }
+    }
+
     return {
       N: N,
       grid: grid,
       box: { x: bx, y: by, n: BOX_N },
+      twin: twin,
       target: target,          // the answer: BOX_N x BOX_N color ids
       colorOrder: colorOrder
     };
