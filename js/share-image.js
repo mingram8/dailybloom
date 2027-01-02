@@ -1,6 +1,7 @@
 // share-image.js — renders a finished Daily Bloom day as a social/OG image on canvas.
 // Plain script (IIFE attaching to global.DB), NO modules, NO deps, works from file://.
-// Deterministic: same game + result -> identical PNG bytes every render.
+// v3 Bloom Mirror: blank-box scene + visible twin, green/red per-cell guess rows,
+// 6-try stamps. Deterministic: same game + result -> identical PNG bytes every render.
 (function (global) {
   'use strict';
 
@@ -127,6 +128,7 @@
     var solved = !!(game.solved || resultObj.solved);
     var tries = (typeof resultObj.tries === 'number') ? resultObj.tries : (game.guesses ? game.guesses.length : 0);
     var perfect = !!(resultObj.perfect != null ? resultObj.perfect : (game.isPerfect ? game.isPerfect() : false));
+    var maxTries = game.maxTries || 6;
 
     // Background
     ctx.fillStyle = o.bg;
@@ -147,9 +149,8 @@
     var subFont = (S.s(28)) + 'px system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
     text(ctx, game.dateKey || '', cx, S.y(154), { font: subFont, align: 'center', color: o.muted });
 
-    // 2) The daily scene with the target box highlighted + the answer grid.
-    // v2: instead of the old 8x8 bloom, show the scene (bigger image) with the box
-    // outlined, and the target (box contents) as the answer grid below it.
+    // 2) The daily 16x16 scene: blank box cells visibly empty, visible twin colors.
+    // SPOILER-SAFE: the box is blank in scene.grid; the twin is the visible hint.
     var scene = game.scene;
     var sceneN = scene ? scene.N : 16;
     var sceneBox = S.s(300);
@@ -164,64 +165,54 @@
       var bx = scene.box.x, by = scene.box.y, bn = scene.box.n;
       for (var sgy = 0; sgy < sceneN; sgy++) {
         for (var sgx = 0; sgx < sceneN; sgx++) {
-          ctx.fillStyle = hexFor(scene.grid[sgy][sgx]);
+          var sid = scene.grid[sgy][sgx];
+          ctx.fillStyle = (sid == null) ? o.slotEmpty : hexFor(sid);
           var gap = Math.max(1, S.s(1.5));
           ctx.fillRect(sx + sgx * scell + gap / 2, sy + sgy * scell + gap / 2, scell - gap, scell - gap);
-          // highlight the target box
-          if (sgx >= bx && sgx < bx + bn && sgy >= by && sgy < by + bn) {
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = Math.max(2, S.s(3));
-            ctx.strokeRect(sx + bx * scell, sy + by * scell, bn * scell, bn * scell);
-          }
         }
       }
+      // Outline the blank target box (the twin remains visible on the other side).
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(2, S.s(3));
+      ctx.strokeRect(sx + bx * scell, sy + by * scell, bn * scell, bn * scell);
     }
 
-    // 3) Guess rows: each guess is a boxN x boxN drawing (4x4 = 16 cells). Render each
-    // as a mini-grid + "●exact ◐misplaced" feedback, Wordle-style.
-    // SPOILER-SAFE: when solved, the LAST guess IS the day's answer, so we never draw
-    // its colors. We show the wrong guesses and let the score stamp convey the result.
+    // 3) Wrong guess rows: each is a 4x4 green/red mini-grid using rec.cells.
+    // SPOILER-SAFE: when solved, the LAST guess IS the day's answer, so omit it.
     var guesses = (game.guesses && game.guesses.length) ? game.guesses : [];
     var boxN = (global.DB.scene && global.DB.scene.BOX_N) ? global.DB.scene.BOX_N : 4;
     var rowsTop = S.y(560);
     var rowH = S.s(64);
-    var miniCell = S.s(13);                   // each mini-grid cell
+    var miniCell = S.s(13);
     var miniGap = S.s(2);
     var miniW = boxN * miniCell + (boxN - 1) * miniGap;
     for (var gi = 0; gi < guesses.length; gi++) {
       if (solved && gi === guesses.length - 1) continue; // omit the winning row (the answer)
       var rec = guesses[gi];
       var ry = rowsTop + gi * rowH;
-      var fbFont = 'bold ' + S.s(26) + 'px system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
-      var fb = '●' + (rec.exact != null ? rec.exact : 0) + '  ◐' + (rec.misplaced != null ? rec.misplaced : 0);
-      var fbW = textWidth(ctx, fb, fbFont);
-      var blockW = miniW + S.s(20) + fbW;
-      var startX = cx - blockW / 2;
-      // mini-grid of the guess
+      var startX = cx - miniW / 2;
       for (var gy = 0; gy < boxN; gy++) {
         for (var gx = 0; gx < boxN; gx++) {
           var idx = gy * boxN + gx;
-          ctx.fillStyle = hexFor(rec.guess ? rec.guess[idx] : null);
+          var ok = rec.cells && rec.cells[idx] === true;
+          ctx.fillStyle = ok ? '#4caf6d' : '#ef4b4b';
           roundRect(ctx, startX + gx * (miniCell + miniGap), ry + gy * (miniCell + miniGap), miniCell, miniCell, S.s(3));
           ctx.fill();
         }
       }
-      text(ctx, fb, startX + miniW + S.s(20), ry + miniW / 2 + S.s(9), {
-        font: fbFont, color: o.fg
-      });
     }
 
-    // 4) Score stamp (fixed slot below the 8-row area)
+    // 4) Score stamp (fixed slot below the 6-row area)
     var stampY = S.y(1004);
     var stampText, stampColor;
     if (perfect) {
-      stampText = 'PERFECT  (' + tries + '/' + (game.maxTries || 8) + ')';
+      stampText = 'PERFECT (' + tries + '/' + maxTries + ')';
       stampColor = o.accent;
     } else if (solved) {
-      stampText = 'Solved ' + tries + '/' + (game.maxTries || 8);
+      stampText = tries + '/' + maxTries;
       stampColor = o.fg;
     } else {
-      stampText = 'Revealed ' + tries + '/' + (game.maxTries || 8);
+      stampText = 'Revealed (' + tries + '/' + maxTries + ')';
       stampColor = o.muted;
     }
     var stampFont = 'bold ' + S.s(46) + 'px system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
