@@ -13,9 +13,9 @@
     { id: 5, name: 'Iris',   hex: '#9b59d0', emoji: '🟪' }
   ];
 
-  var CODE_LEN = 4;      // petals in the hidden code
-  var MAX_TRIES = 8;     // attempts per day
-  var PERFECT_MAX = 3;   // solved in <= this many = PERFECT (v1 tuning target)
+  var CODE_LEN = 4;      // legacy code length for generateCode
+  var MAX_TRIES = 6;     // attempts per day (v3 Bloom Mirror)
+  var PERFECT_MAX = 1;   // PERFECT = solved on the first try
   var BLOOM_N = 8;       // bloom art is BLOOM_N x BLOOM_N
 
   // Generate the hidden code for a date: CODE_LEN colors from the palette (duplicates allowed).
