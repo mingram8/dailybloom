@@ -1,41 +1,39 @@
-// share.js — build the Wordle-style share grid + copy/native share. Spoiler-free.
-// v2: guesses are now boxN x boxN drawings (flat color-id arrays). The share grid
-// shows each attempt as a row of emoji squares + feedback counts.
+// share.js — build the spoiler-safe green/red share grid + copy/native share.
+// v3: each guess row is 16 per-cell green/red emojis (🟩 correct, 🟥 wrong) in
+// row-major order, with no counts and no palette-color emojis. The winning row is
+// omitted because it is the day's answer.
 (function (global) {
   'use strict';
-  var P = null;
-  function pal() { return P || (P = global.DB.palette.PALETTE); }
 
-  // One guess row -> emoji squares + feedback counts. For a 4x4 drawing that's 16
-  // squares; we show them in rows of 4 so the share text stays readable.
+  // One guess row -> exactly 16 green/red emojis in row-major order.
   function guessLine(rec) {
-    var squares = rec.guess.map(function (id) { return pal()[id].emoji; });
-    var n = global.DB.scene ? global.DB.scene.BOX_N : 4;
-    var rows = [];
-    for (var i = 0; i < squares.length; i += n) {
-      rows.push(squares.slice(i, i + n).join(''));
+    var cells = (rec && rec.cells) ? rec.cells : [];
+    var line = '';
+    for (var i = 0; i < 16; i++) {
+      line += cells[i] === true ? '🟩' : '🟥';
     }
-    return rows.join('') + '  ●' + rec.exact + ' ◐' + rec.misplaced;
+    return line;
   }
 
-  // Full share text. `result` = { solved, tries, perfect, dayNumber, streak, url }.
-  // SPOILER-SAFE: the winning guess IS the day's answer, so we never print it. We show
-  // the wrong guesses (the deduction journey) plus the result line.
+  // Full share text. `result` = { solved, tries, perfect, dayNumber, streak }.
+  // SPOILER-SAFE: the winning guess IS the day's answer, so we never print it.
   function buildShareText(game, result, url) {
     var lines = [];
-    lines.push('Daily Bloom #' + game.dayNumber);
-    var showCount = game.guesses.length;
-    if (result.solved) showCount = Math.max(0, game.guesses.length - 1); // omit winning row
+    lines.push('Daily Bloom #' + (game.dayNumber != null ? game.dayNumber : result.dayNumber));
+    var guesses = game.guesses || [];
+    var showCount = guesses.length;
+    if (result.solved) showCount = Math.max(0, guesses.length - 1); // omit winning row
     for (var i = 0; i < showCount; i++) {
-      lines.push(guessLine(game.guesses[i]));
+      lines.push(guessLine(guesses[i]));
     }
+    var maxTries = game.maxTries || 6;
     var tail;
     if (result.solved) {
       tail = result.perfect
-        ? '🌸 PERFECT (' + result.tries + '/' + game.maxTries + ')'
-        : '🌸 Solved (' + result.tries + '/' + game.maxTries + ')';
+        ? '🌸 PERFECT (' + result.tries + '/' + maxTries + ')'
+        : '🌸 ' + result.tries + '/' + maxTries;
     } else {
-      tail = '🥀 Revealed (' + result.tries + '/' + game.maxTries + ')';
+      tail = '🥀 ' + result.tries + '/' + maxTries;
     }
     lines.push(tail);
     var footer = url || 'dailybloom.day';
