@@ -19,7 +19,7 @@
     return { streak: 0, lastPlayed: null, perfectCount: 0, totalPlayed: 0, today: null };
   }
 
-  // today record: { dateKey, solved, tries, perfect } — the SCORED run of the day.
+  // today record: { dateKey, solved, tries, perfect, guesses } — the SCORED run of the day.
   function getToday(dateKey) {
     var s = read();
     if (!s.today || s.today.dateKey !== dateKey) return null;
@@ -31,7 +31,7 @@
   //  - same day: never double-counts (today record is keyed by dateKey)
   //  - a missed day (gap>1) or an out-of-order/stale write resets/ignores.
   // `guesses` = the full guess list (saved so replay + share can be reconstructed
-  // after a reload — the scored run must carry everything it advertises).
+  // after a reload — each persisted guess carries guess, cells, and ts).
   function recordRun(dateKey, solved, tries, perfect, guesses) {
     var s = read();
     var d = defaults();
@@ -59,10 +59,7 @@
         tries: tries,
         perfect: !!perfect,
         guesses: (guesses || []).map(function (g) {
-          // persist timing too (re-review MED #6): the record carries inputs + feedback
-          // + ts. Replay normalizes to a consistent watchable pace, but the session
-          // timing is preserved in the stored run.
-          return { guess: g.guess.slice(), exact: g.exact, misplaced: g.misplaced, ts: g.ts };
+          return { guess: g.guess.slice(), cells: g.cells ? g.cells.slice() : [], ts: g.ts };
         })
       };
       s.lastPlayed = dateKey;  // a day counts as played once you finish (solve or fail)
@@ -104,8 +101,8 @@
     return null;
   }
   function clearProgress(dateKey) {
-    // Only clear progress for the date being finished (re-review MED #5): never delete
-    // another tab's newer progress for a different date. Requires a matching dateKey.
+    // Only clear progress for the date being finished: never delete another tab's
+    // newer progress for a different date. Requires a matching dateKey.
     try {
       var p = readProg();
       if (p && dateKey && p.dateKey === dateKey) global.localStorage.removeItem(PKEY);
